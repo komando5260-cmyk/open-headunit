@@ -1,40 +1,52 @@
-      - name: Uygulama adi ve simgesini guncelle
-        run: |
-          pip install pillow
-          python3 - << 'EOF'
-          import glob, re
-          from PIL import Image
+name: Build Debug APK
 
-          # 1. Tum strings.xml dosyalarinda title ve app_name degerlerini degistir
-          for path in glob.glob("app/src/main/res/values*/strings.xml"):
-              with open(path, "r", encoding="utf-8") as f:
-                  txt = f.read()
-              txt = re.sub(r'(<string name="title"[^>]*>).*?(</string>)', r'\1Moto Car Play\2', txt)
-              txt = re.sub(r'(<string name="app_name"[^>]*>).*?(</string>)', r'\1Moto Car Play\2', txt)
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(txt)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
-          # 2. Tek gorselden tum simge boyutlarini uret
-          img = Image.open("moto_icon.jpg").convert("RGBA")
-          sizes = {
-              "mipmap-mdpi": 48,
-              "mipmap-hdpi": 72,
-              "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144,
-              "mipmap-xxxhdpi": 192,
-          }
-          fg_sizes = {
-              "mipmap-mdpi": 108,
-              "mipmap-hdpi": 162,
-              "mipmap-xhdpi": 216,
-              "mipmap-xxhdpi": 324,
-              "mipmap-xxxhdpi": 432,
-          }
-          for folder, sz in sizes.items():
-              base = f"app/src/main/res/{folder}"
-              img.resize((sz, sz), Image.LANCZOS).save(f"{base}/ic_launcher.webp", "WEBP", quality=95)
-              img.resize((sz, sz), Image.LANCZOS).save(f"{base}/ic_launcher_round.webp", "WEBP", quality=95)
-              fg = fg_sizes[folder]
-              img.resize((fg, fg), Image.LANCZOS).save(f"{base}/ic_launcher_foreground.webp", "WEBP", quality=95)
-          img.resize((512, 512), Image.LANCZOS).save("app/src/main/res/mipmap-xxxhdpi/ic_launcher_playstore.png", "PNG")
-          EOF
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Assemble github debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Install required SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleGithubDebug --no-daemon --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: open-headunit-github-debug
+          path: app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: error
