@@ -40,6 +40,35 @@ jobs:
 
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
+      - name: Uygulama adi ve simgesini guncelle
+        run: |
+          pip install pillow
+          python3 - << 'EOF'
+          import glob, os, re
+          from PIL import Image
+
+          for path in glob.glob("app/src/*/res/values*/strings.xml"):
+              with open(path, "r", encoding="utf-8") as f:
+                  txt = f.read()
+              txt = re.sub(r'(<string name="title"[^>]*>).*?(</string>)', r'\1Moto Car Play\2', txt)
+              txt = re.sub(r'(<string name="app_name"[^>]*>).*?(</string>)', r'\1Moto Car Play\2', txt)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(txt)
+
+          icon_file = next((p for p in ["moto_icon.jpg", "moto_icon.png"] if os.path.exists(p)), None)
+          if icon_file:
+              img = Image.open(icon_file).convert("RGBA")
+              sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
+              fg_sizes = {"mipmap-mdpi": 108, "mipmap-hdpi": 162, "mipmap-xhdpi": 216, "mipmap-xxhdpi": 324, "mipmap-xxxhdpi": 432}
+              for folder, sz in sizes.items():
+                  for base in glob.glob(f"app/src/*/res/{folder}"):
+                      img.resize((sz, sz), Image.LANCZOS).save(f"{base}/ic_launcher.webp", "WEBP", quality=95)
+                      img.resize((sz, sz), Image.LANCZOS).save(f"{base}/ic_launcher_round.webp", "WEBP", quality=95)
+                      fg = fg_sizes[folder]
+                      img.resize((fg, fg), Image.LANCZOS).save(f"{base}/ic_launcher_foreground.webp", "WEBP", quality=95)
+              for base in glob.glob("app/src/*/res/mipmap-xxxhdpi"):
+                  img.resize((512, 512), Image.LANCZOS).save(f"{base}/ic_launcher_playstore.png", "PNG")
+          EOF
 
       - name: Build debug APK
         run: ./gradlew :app:assembleGithubDebug --no-daemon --stacktrace
